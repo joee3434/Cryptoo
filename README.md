@@ -1,4 +1,4 @@
-# CRYPTOO — Security Operations Dashboard
+# CRYPTOO — Cryptography Workstation
 
 CRYPTOO is a local desktop application for learning about classical and modern cryptography. It uses Python, Tkinter/CustomTkinter, and a local SQLite database.
 
