@@ -127,9 +127,29 @@ def _mod_inverse(value, modulus):
     raise ValueError("Matrix determinant has no modular inverse.")
 
 
-def _hill(text, key, decrypt=False):
+def _hill(text, key, decrypt=False, _parse_padding=True):
     values, det = _hill_matrix(key)
     a, b, c, d = values
+
+    # Odd-length encryption appends a reversible non-letter framing marker
+    # after the encrypted padding block. Tildes before a final exclamation mark
+    # are escaped in pairs, so ordinary even ciphertext is unambiguous.
+    padded = False
+    original_text = text
+    if decrypt and _parse_padding and text.endswith("!"):
+        end = len(text) - 1
+        start = end
+        while start > 0 and text[start - 1] == "~":
+            start -= 1
+        count = end - start
+        if count % 2:
+            padded = True
+            text = text[:-2]  # remove the final "~!" marker
+        else:
+            padded = False
+        if not padded and count:
+            text = text[:start] + "~" * (count // 2) + text[end:]
+
     if decrypt:
         inv_det = _mod_inverse(det, 26)
         # Inverse of [[a,b],[c,d]] modulo 26
@@ -144,17 +164,37 @@ def _hill(text, key, decrypt=False):
             raise ValueError("Hill ciphertext must have an even number of letters.")
         letters.append("X")
         positions.append(None)
+        padded = True
     result = []
     for i in range(0, len(letters), 2):
         x, y = ord(letters[i]) - 65, ord(letters[i + 1]) - 65
         result.extend([chr((a * x + b * y) % 26 + 65), chr((c * x + d * y) % 26 + 65)])
+    if decrypt and padded:
+        if not result or result[-1] != "X":
+            # Compatibility for older even-length ciphertext ending in "~!".
+            return _hill(original_text, key, decrypt=True, _parse_padding=False)
+        result.pop()
+        positions.pop()
+        chars.pop()
+
     for idx, pos in enumerate(positions):
         if pos is not None:
             original = chars[pos]
             chars[pos] = result[idx].lower() if original.islower() else result[idx]
-    # If an X padding character was added, append it to the output.
-    if len(result) > len(positions):
-        chars.append(result[-1])
+    if not decrypt:
+        if padded:
+            chars.append(result[-1])
+        raw = "".join(chars)
+        if raw.endswith("!"):
+            end = len(raw) - 1
+            start = end
+            while start > 0 and raw[start - 1] == "~":
+                start -= 1
+            if start < end:
+                raw = raw[:start] + "~" * (2 * (end - start)) + raw[end:]
+        if padded:
+            return raw + "~!"
+        return raw
     return "".join(chars)
 
 
